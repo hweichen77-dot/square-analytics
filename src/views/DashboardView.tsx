@@ -144,8 +144,8 @@ export default function DashboardView() {
   const avgOrder = totalTransactions > 0 ? totalRevenue / totalTransactions : 0
 
   const { grossProfit, marginPct } = useMemo(
-    () => computeGrossProfit(stats, costData, totalRevenue),
-    [stats, costData, totalRevenue],
+    () => computeGrossProfit(stats, costData),
+    [stats, costData],
   )
 
   const days = useMemo(() => {
