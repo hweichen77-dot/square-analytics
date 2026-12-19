@@ -24,7 +24,7 @@ export function isSyncInFlight(): boolean {
   return _syncInFlight !== null
 }
 
-function orderToTransaction(order: SquareOrder, employeeMap: Record<string, string> = {}): Omit<SalesTransaction, 'id'> | null {
+export function orderToTransaction(order: SquareOrder, employeeMap: Record<string, string> = {}): Omit<SalesTransaction, 'id'> | null {
   const rawDate = order.closed_at ?? order.created_at
   const date = new Date(rawDate)
   if (isNaN(date.getTime())) return null

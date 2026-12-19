@@ -349,7 +349,7 @@ export function computeProductTimeSeries(
   const dateMap = new Map<number, Date>()
 
   for (const tx of transactions) {
-    const items = parseProductItems(tx.itemDescription)
+    const items = mergeItems(parseProductItems(tx.itemDescription))
     const item = items.find(i => i.name === productName)
     if (!item) continue
     const itemRevenue = allocateRevenue(tx).get(productName) ?? 0
@@ -380,7 +380,7 @@ export function computeProductTransactions(
 ): ProductTransactionRow[] {
   const rows: ProductTransactionRow[] = []
   for (const tx of transactions) {
-    const items = parseProductItems(tx.itemDescription)
+    const items = mergeItems(parseProductItems(tx.itemDescription))
     const item = items.find(i => i.name === productName)
     if (!item) continue
     const itemRevenue = allocateRevenue(tx).get(productName) ?? 0

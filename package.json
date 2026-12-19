@@ -14,6 +14,7 @@
     "cap:ios": "npm run build:mobile && npx cap sync ios && npx cap open ios",
     "cap:android": "npm run build:mobile && npx cap sync android && npx cap open android",
     "tauri": "tauri",
+    "test": "esbuild src/engine/__checks__/*.check.ts --bundle --platform=node --format=esm --outdir=node_modules/.cache/checks --out-extension:.js=.mjs --log-level=error && cd node_modules/.cache/checks && node --test ./*.mjs",
     "check:revenue": "esbuild src/engine/__checks__/revenueParity.check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/revcheck.mjs --log-level=error && node node_modules/.cache/revcheck.mjs",
     "check:stock": "esbuild src/engine/__checks__/stockHistory.check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/stockcheck.mjs --log-level=error && node node_modules/.cache/stockcheck.mjs",
     "check:loyalty": "esbuild src/engine/__checks__/loyalty.check.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/loyaltycheck.mjs --log-level=error && node node_modules/.cache/loyaltycheck.mjs"
