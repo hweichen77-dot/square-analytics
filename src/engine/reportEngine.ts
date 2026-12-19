@@ -1,6 +1,6 @@
 import { format, parseISO, startOfWeek, addDays } from 'date-fns'
 import type { SalesTransaction, OpexEntry, ProductCostData } from '../types/models'
-import { effectiveUnitCost, lookupUnitCost } from '../types/models'
+import { buildCostLookup, effectiveUnitCost } from '../types/models'
 import {
   computeProductStats,
   computeRevenueByGranularity,
@@ -15,17 +15,21 @@ export interface GrossProfitResult {
   cogs: number
 }
 
+export function hasKnownCosts(costData: ProductCostData[]): boolean {
+  return costData.some(c => effectiveUnitCost(c) > 0)
+}
+
+function totalCost(productStats: ProductStats[], unitCostOf: (name: string) => number | null): number {
+  return productStats.reduce((sum, s) => sum + (unitCostOf(s.name) ?? 0) * s.totalUnitsSold, 0)
+}
+
 export function computeGrossProfit(
   productStats: ProductStats[],
   costData: ProductCostData[],
   totalRevenue: number,
 ): GrossProfitResult {
-  if (!costData.length) return { grossProfit: null, marginPct: null, cogs: 0 }
-  let cogs = 0
-  for (const s of productStats) {
-    const unitCost = lookupUnitCost(s.name, costData)
-    if (unitCost != null) cogs += unitCost * s.totalUnitsSold
-  }
+  if (!hasKnownCosts(costData)) return { grossProfit: null, marginPct: null, cogs: 0 }
+  const cogs = totalCost(productStats, buildCostLookup(costData))
   const grossProfit = totalRevenue - cogs
   const marginPct = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : null
   return { grossProfit, marginPct, cogs }
@@ -374,12 +378,7 @@ export function buildMonthlyDetailReport(
     monthMap.set(key, arr)
   }
 
-  const costMap = new Map<string, number>()
-  for (const c of costData) {
-    const cost = effectiveUnitCost(c)
-    if (cost > 0) costMap.set(c.productName, cost)
-  }
-  const hasCostData = costMap.size > 0
+  const unitCostOf = hasKnownCosts(costData) ? buildCostLookup(costData) : null
 
   const opexByMonth = new Map<string, OpexEntry[]>()
   for (const entry of opexEntries) {
@@ -424,14 +423,7 @@ export function buildMonthlyDetailReport(
 
     const productStats = computeProductStats(txs, overrides)
 
-    let cogs: number | null = null
-    if (hasCostData) {
-      cogs = 0
-      for (const p of productStats) {
-        const unitCost = costMap.get(p.name)
-        if (unitCost !== undefined) cogs! += unitCost * p.totalUnitsSold
-      }
-    }
+    const cogs = unitCostOf ? totalCost(productStats, unitCostOf) : null
 
     const grossMargin    = cogs !== null ? netSales - cogs : null
     const grossMarginPct = grossMargin !== null && netSales > 0

@@ -4,7 +4,8 @@ import { format, startOfMonth, endOfMonth, subMonths, startOfYear, subQuarters, 
 import { db } from '../db/database'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { computeProductStats } from '../engine/analyticsEngine'
-import { effectiveUnitCost } from '../types/models'
+import { buildCostLookup } from '../types/models'
+import { hasKnownCosts } from '../engine/reportEngine'
 import { formatCurrency, formatNumber } from '../utils/format'
 import { exportAccountantPDF } from '../engine/pdfExport'
 import type { AccountantReportData, AccountantProductRow } from '../engine/pdfExport'
@@ -84,14 +85,8 @@ export default function AccountantReportView() {
 
   const productStats = useMemo(() => computeProductStats(transactions), [transactions])
 
-  const costMap = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const c of costData) {
-      const cost = effectiveUnitCost(c)
-      if (cost > 0) map.set(c.productName, cost)
-    }
-    return map
-  }, [costData])
+  const unitCostOf = useMemo(() => buildCostLookup(costData), [costData])
+  const hasCostData = useMemo(() => hasKnownCosts(costData), [costData])
 
   const report = useMemo((): AccountantReportData => {
     const totalRevenue = transactions.filter(t => t.netSales >= 0).reduce((s, t) => s + t.netSales, 0)
@@ -116,11 +111,10 @@ export default function AccountantReportView() {
       }))
       .sort((a, b) => b.revenue - a.revenue)
 
-    const hasCostData = costMap.size > 0
     let coveredRevenue = 0
     const totalCOGS: number | null = hasCostData
       ? productStats.reduce((sum, p) => {
-          const costPerUnit = costMap.get(p.name)
+          const costPerUnit = unitCostOf(p.name)
           if (costPerUnit == null) return sum
           coveredRevenue += p.totalRevenue
           return sum + costPerUnit * p.totalUnitsSold
@@ -129,7 +123,7 @@ export default function AccountantReportView() {
     const coveragePct = totalRevenue > 0 ? (coveredRevenue / totalRevenue) * 100 : 0
 
     const topProducts: AccountantProductRow[] = productStats.slice(0, 20).map(p => {
-      const costPerUnit = costMap.get(p.name) ?? null
+      const costPerUnit = unitCostOf(p.name)
       const totalCost = costPerUnit !== null ? costPerUnit * p.totalUnitsSold : null
       const grossProfit = totalCost !== null ? p.totalRevenue - totalCost : null
       const marginPct = grossProfit !== null && p.totalRevenue > 0
@@ -151,7 +145,7 @@ export default function AccountantReportView() {
       totalCOGS, grossProfit, grossMarginPct, coveredRevenue, coveragePct,
       paymentBreakdown, topProducts,
     }
-  }, [transactions, productStats, costMap, dates])
+  }, [transactions, productStats, unitCostOf, hasCostData, dates])
 
   function handleExport() {
     if (transactions.length === 0) { show('No transactions in selected period', 'error'); return }
@@ -210,13 +204,13 @@ export default function AccountantReportView() {
 
   const allProducts = useMemo(() => {
     return productStats.map(p => {
-      const costPerUnit = costMap.get(p.name) ?? null
+      const costPerUnit = unitCostOf(p.name)
       const totalCost = costPerUnit !== null ? costPerUnit * p.totalUnitsSold : null
       const grossProfit = totalCost !== null ? p.totalRevenue - totalCost : null
       const marginPct = grossProfit !== null && p.totalRevenue > 0 ? (grossProfit / p.totalRevenue) * 100 : null
       return { name: p.name, category: p.category, revenue: p.totalRevenue, units: p.totalUnitsSold, costPerUnit, totalCost, grossProfit, marginPct }
     })
-  }, [productStats, costMap])
+  }, [productStats, unitCostOf])
 
   const filteredProducts = useMemo(() => {
     if (!productSearch.trim()) return allProducts

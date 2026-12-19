@@ -259,12 +259,14 @@ export function effectiveUnitCost(cost: ProductCostData): number {
   return cost.unitCost ?? 0
 }
 
-export function lookupUnitCost(name: string, costData: ProductCostData[]): number | null {
-  const byName: Record<string, ProductCostData> = {}
-  const byNameLower: Record<string, ProductCostData> = {}
+export function buildCostLookup(costData: ProductCostData[]): (name: string) => number | null {
+  const byName = new Map<string, number>()
+  const byNameLower = new Map<string, number>()
   for (const c of costData) {
-    byName[c.productName] = c
-    byNameLower[c.productName.toLowerCase().trim()] = c
+    const cost = effectiveUnitCost(c)
+    if (!(cost > 0)) continue
+    byName.set(c.productName, cost)
+    byNameLower.set(c.productName.toLowerCase().trim(), cost)
   }
   function base(n: string) {
     if (!n.endsWith(')')) return n
@@ -272,16 +274,19 @@ export function lookupUnitCost(name: string, costData: ProductCostData[]): numbe
     return idx >= 0 ? n.slice(0, idx).trimEnd() || n : n
   }
   function strip(n: string) { return n.startsWith('*') ? n.slice(1).trim() : n }
-  const stripped = strip(name)
-  const found = byName[name]
-    ?? byName[base(name)]
-    ?? byName[stripped]
-    ?? byName[base(stripped)]
-    ?? byNameLower[name.toLowerCase().trim()]
-    ?? byNameLower[base(name).toLowerCase().trim()]
-    ?? byNameLower[stripped.toLowerCase().trim()]
-    ?? byNameLower[base(stripped).toLowerCase().trim()]
-  return found ? effectiveUnitCost(found) : null
+  return name => {
+    const stripped = strip(name)
+    const candidates = [name, base(name), stripped, base(stripped)]
+    for (const c of candidates) {
+      const cost = byName.get(c) ?? byNameLower.get(c.toLowerCase().trim())
+      if (cost !== undefined) return cost
+    }
+    return null
+  }
+}
+
+export function lookupUnitCost(name: string, costData: ProductCostData[]): number | null {
+  return buildCostLookup(costData)(name)
 }
 
 export interface StaffWage {

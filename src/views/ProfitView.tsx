@@ -285,8 +285,9 @@ export default function ProfitView() {
 
   const { rawStats, profitRows } = useMemo(() => {
     const stats = cachedStats
-    const byName = Object.fromEntries(costData.map((c: ProductCostData) => [c.productName, c]))
-    const byNameLower = Object.fromEntries(costData.map((c: ProductCostData) => [c.productName.toLowerCase().trim(), c]))
+    const knownCosts = costData.filter(c => effectiveUnitCost(c) > 0)
+    const byName = Object.fromEntries(knownCosts.map((c: ProductCostData) => [c.productName, c]))
+    const byNameLower = Object.fromEntries(knownCosts.map((c: ProductCostData) => [c.productName.toLowerCase().trim(), c]))
     const catPriceLower: Record<string, number> = {}
     for (const cp of catalogueProducts) {
       if (cp.price !== null && cp.price > 0) {

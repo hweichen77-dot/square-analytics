@@ -6,7 +6,7 @@ import {
 } from '../analyticsEngine'
 import { parseCSVContent } from '../csvParser'
 import { generatePurchaseOrder } from '../purchaseOrderEngine'
-import { buildCashReport, buildMonthlyDetailReport } from '../reportEngine'
+import { buildCashReport, buildMonthlyDetailReport, computeGrossProfit } from '../reportEngine'
 import { orderToTransaction } from '../squareSyncEngine'
 import { buildTransactionCSV } from '../transactionExport'
 import type { SquareOrder } from '../squareAPIClient'
@@ -38,6 +38,31 @@ test('an item rung up twice counts every unit on the product page', () => {
   assert.equal(point.units, 4)
   near(point.revenue, 8)
   assert.equal(computeProductStats(t)[0].totalUnitsSold, 4)
+})
+
+test('monthly report and profit card agree on cost of goods', () => {
+  const t = [sale(40, '2 x Shirt (L)'), sale(6, '3 x *Ramen')]
+  const costs = [cost('Shirt', { unitCost: 8 }), cost('ramen', { casePrice: 24, unitsPerCase: 24 })]
+  const card = computeGrossProfit(computeProductStats(t), costs, 46)
+  const [month] = buildMonthlyDetailReport(t, {}, [], costs).rows
+  near(card.cogs, 19)
+  near(month.cogs, 19)
+  near(month.grossMargin, 27)
+})
+
+test('a variation keeps its own cost despite different letter case', () => {
+  const costs = [cost('Shirt', { unitCost: 8 }), cost('Shirt (l)', { unitCost: 12 })]
+  near(computeGrossProfit(computeProductStats([sale(20, '1 x Shirt (L)')]), costs, 20).cogs, 12)
+})
+
+test('a saved cost of zero means unknown, not free', () => {
+  const t = [sale(20, '1 x Shirt (L)')]
+  const costs = [cost('Shirt', { unitCost: 8 }), cost('Shirt (L)', { unitCost: 0 })]
+  near(computeGrossProfit(computeProductStats(t), costs, 20).cogs, 8)
+  near(buildMonthlyDetailReport(t, {}, [], costs).rows[0].cogs, 8)
+  const onlyZero = [cost('Shirt (L)', { unitCost: 0 })]
+  assert.equal(computeGrossProfit(computeProductStats(t), onlyZero, 20).marginPct, null)
+  assert.equal(buildMonthlyDetailReport(t, {}, [], onlyZero).rows[0].cogs, null)
 })
 
 test('day, week and month totals all equal net sales including refunds', () => {
